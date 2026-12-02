@@ -274,6 +274,11 @@ QPointer<QNetworkReply> Track(
 			result.tags.push_back(name);
 		}
 	}
+	// Servers from before videos send no kind: everything is a GIF there.
+	result.kind = (object.value(u"kind"_q).toString() == u"video"_q)
+		? Kind::Video
+		: Kind::Gif;
+	result.hasAudio = object.value(u"has_audio"_q).toBool();
 	result.width = object.value(u"width"_q).toInt();
 	result.height = object.value(u"height"_q).toInt();
 	result.durationMs = qint64(object.value(u"duration_ms"_q).toDouble());
@@ -387,9 +392,13 @@ QPointer<QNetworkReply> ListGifs(
 		const QString &query,
 		const QString &sort,
 		const QString &cursor,
+		Kind kind,
 		PageDone done) {
 	const auto server = CurrentServer();
 	auto parameters = Query();
+	parameters.emplace_back(
+		u"kind"_q,
+		(kind == Kind::Video) ? u"video"_q : u"gif"_q);
 	if (!query.isEmpty()) {
 		parameters.emplace_back(u"q"_q, query);
 	}
@@ -411,6 +420,11 @@ QPointer<QNetworkReply> ListGifs(
 			done({}, Error{ .kind = Error::Kind::BadResponse });
 			return;
 		}
+		// An older server ignores `kind`: never show a video as a GIF, or a
+		// GIF in the Videos tab. A page left empty ends the paging.
+		std::erase_if(page->gifs, [&](const Gif &gif) {
+			return gif.kind != kind;
+		});
 		done(std::move(*page), Error());
 	};
 	return Get(
@@ -489,6 +503,7 @@ QPointer<QNetworkReply> Add(
 		const QString &path,
 		const QString &mime,
 		const QString &sourceId,
+		Kind kind,
 		GifDone done) {
 	const auto server = CurrentServer();
 	const auto finish = [=](int status, QByteArray body, Error error) {
@@ -528,6 +543,9 @@ QPointer<QNetworkReply> Add(
 		query.emplace_back(u"source_id"_q, sourceId);
 	}
 	query.emplace_back(u"wait"_q, u"0"_q);
+	if (kind == Kind::Video) {
+		query.emplace_back(u"kind"_q, u"video"_q);
+	}
 	auto request = ApiRequest(
 		server,
 		BuildUrl(server, { u"gifs"_q }, query),

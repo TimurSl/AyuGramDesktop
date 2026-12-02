@@ -3203,6 +3203,13 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				}, &st::menuIconGif);
 			}
 		}
+		if (item
+			&& !hasCopyMediaRestriction(item)
+			&& Ayu::UniGif::CanAddVideo(document)) {
+			_menu->addAction(tr::ayu_UnigifAddVideo(tr::now), [=] {
+				Ayu::UniGif::AddVideo(document, itemId);
+			}, &st::menuIconGif);
+		}
 		if (!document->filepath(true).isEmpty()) {
 			_menu->addAction(Platform::IsMac() ? tr::lng_context_show_in_finder(tr::now) : tr::lng_context_show_in_folder(tr::now), [=] {
 				showContextInFolder(document);

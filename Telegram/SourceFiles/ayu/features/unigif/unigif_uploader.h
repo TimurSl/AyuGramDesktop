@@ -16,4 +16,10 @@ void AddDocument(
 	not_null<DocumentData*> document,
 	Data::FileOrigin origin);
 
+// A video message with its sound, for the panel's Videos tab.
+[[nodiscard]] bool CanAddVideo(not_null<DocumentData*> document);
+void AddVideo(
+	not_null<DocumentData*> document,
+	Data::FileOrigin origin);
+
 } // namespace Ayu::UniGif

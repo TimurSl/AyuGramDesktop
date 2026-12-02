@@ -7,6 +7,7 @@
 #include "ayu/features/unigif/unigif_uploader.h"
 
 #include "ayu/features/unigif/unigif_client.h"
+#include "ayu/features/unigif/unigif_config.h"
 #include "ayu/features/unigif/unigif_errors.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
@@ -52,9 +53,10 @@ std::map<DocumentId, std::shared_ptr<Pending>> Active;
 void Upload(
 		not_null<DocumentData*> document,
 		const QString &path,
-		bool temporary) {
+		bool temporary,
+		Kind kind = Kind::Gif) {
 	const auto id = document->id;
-	Add(path, MimeFor(document), QString::number(id), [=](
+	Add(path, MimeFor(document), QString::number(id), kind, [=](
 			Gif gif,
 			Error error) {
 		InFlight.erase(id);
@@ -63,6 +65,9 @@ void Upload(
 		}
 		if (error) {
 			ShowToast(ErrorMessage(error));
+		} else if (kind == Kind::Video && gif.kind != Kind::Video) {
+			// A duplicate of a GIF, or a server from before videos.
+			ShowToast(tr::ayu_UnigifStoredAsGif(tr::now));
 		} else if (gif.duplicate) {
 			ShowToast(tr::ayu_UnigifAlreadyAdded(tr::now));
 		} else {
@@ -111,7 +116,71 @@ void FinishDownload(not_null<DocumentData*> document, bool ok) {
 	}
 }
 
+void FinishVideoDownload(
+		not_null<DocumentData*> document,
+		const QString &path) {
+	const auto id = document->id;
+	const auto i = Active.find(id);
+	if (i == end(Active)) {
+		return;
+	}
+	const auto state = i->second;
+	Active.erase(i);
+	crl::on_main([state = state] {
+		state->lifetime.destroy();
+	});
+	// A cancelled or failed download can leave a partial file behind.
+	const auto size = QFileInfo(path).size();
+	if (size > 0 && (document->size <= 0 || size == document->size)) {
+		Upload(document, path, true, Kind::Video);
+	} else {
+		QFile::remove(path);
+		Fail(id);
+	}
+}
+
 } // namespace
+
+bool CanAddVideo(not_null<DocumentData*> document) {
+	return IsActive()
+		&& document->isVideoFile()
+		&& !document->isGifv()
+		&& !document->isAnimation();
+}
+
+void AddVideo(
+		not_null<DocumentData*> document,
+		Data::FileOrigin origin) {
+	const auto id = document->id;
+	if (!InFlight.emplace(id).second) {
+		return;
+	}
+	const auto existing = document->filepath(true);
+	if (!existing.isEmpty()) {
+		Upload(document, existing, false, Kind::Video);
+		return;
+	}
+	// Videos can be large: download straight into a file instead of
+	// holding the bytes in memory as AddDocument does for GIFs.
+	const auto path = TempPath(document);
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	QFile::remove(path);
+	ShowToast(tr::ayu_UnigifAdding(tr::now));
+	const auto state = std::make_shared<Pending>();
+	state->media = document->createMediaView();
+	Active.emplace(id, state);
+	document->session().downloaderTaskFinished(
+	) | rpl::on_next([=] {
+		if (!document->loading()) {
+			FinishVideoDownload(document, path);
+		}
+	}, state->lifetime);
+	document->save(origin, path);
+	if (!document->loading()) {
+		// Finished (or failed) at once, e.g. from the local cache.
+		FinishVideoDownload(document, path);
+	}
+}
 
 void AddDocument(
 		not_null<DocumentData*> document,

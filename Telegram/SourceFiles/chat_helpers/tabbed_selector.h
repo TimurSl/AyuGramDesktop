@@ -57,6 +57,7 @@ enum class SelectorTab {
 	Stickers,
 	Gifs,
 	Masks,
+	Videos, // AyuGram: UniGIF videos with sound.
 };
 
 struct FileChosen {
@@ -258,6 +259,7 @@ private:
 	bool hasStickersTab() const;
 	bool hasGifsTab() const;
 	bool hasMasksTab() const;
+	bool hasVideosTab() const;
 	Tab createTab(SelectorTab type, int index);
 
 	void paintSlideFrame(QPainter &p);
@@ -298,6 +300,7 @@ private:
 	not_null<StickersListWidget*> stickers() const;
 	not_null<GifsListWidget*> gifs() const;
 	not_null<StickersListWidget*> masks() const;
+	not_null<GifsListWidget*> videos() const;
 
 	void reinstallSwipe(not_null<Inner*> widget);
 
@@ -335,6 +338,7 @@ private:
 	const bool _hasStickersTab;
 	const bool _hasGifsTab;
 	const bool _hasMasksTab;
+	const bool _hasVideosTab;
 	const bool _tabbed;
 	bool _dropDown = false;
 

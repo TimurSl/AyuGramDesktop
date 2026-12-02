@@ -22,8 +22,17 @@ struct Media {
 	int64 bytes = 0;
 };
 
+// A GIF is stored silent and sent as a looping GIF; a video keeps its sound
+// and is sent as a normal video (the panel's Videos tab).
+enum class Kind {
+	Gif,
+	Video,
+};
+
 struct Gif {
 	QString id;
+	Kind kind = Kind::Gif;
+	bool hasAudio = false;
 	QStringList tags;
 	int width = 0;
 	int height = 0;

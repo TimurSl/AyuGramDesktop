@@ -477,6 +477,13 @@ void AddDocumentActions(
 			}, &st::menuIconGif);
 		}
 	}
+	if (item
+		&& !list->hasCopyMediaRestriction(item)
+		&& Ayu::UniGif::CanAddVideo(document)) {
+		menu->addAction(tr::ayu_UnigifAddVideo(tr::now), [=] {
+			Ayu::UniGif::AddVideo(document, contextId);
+		}, &st::menuIconGif);
+	}
 	if (document->sticker() && document->sticker()->set) {
 		menu->addAction(
 			(document->isStickerSetInstalled()

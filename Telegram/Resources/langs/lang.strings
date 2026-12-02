@@ -9197,7 +9197,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_UnigifApiKey" = "API key";
 "ayu_UnigifNotSet" = "Not set";
 "ayu_UnigifTestConnection" = "Test connection";
-"ayu_UnigifSettingsAbout" = "The GIF panel shows your UniGIF library instead of the Telegram GIF bot. Telegram's saved GIFs are hidden while this is on, and \"Save to GIFs\" becomes \"Add to UniGIF\". GIFs are loaded from the server you enter.";
+"ayu_UnigifSettingsAbout" = "The GIF panel shows your UniGIF library instead of the Telegram GIF bot, and a Videos tab next to it shows your UniGIF videos, which are sent with their sound. Telegram's saved GIFs are hidden while this is on, \"Save to GIFs\" becomes \"Add to UniGIF\", and videos get \"Add to UniGIF as video\". GIFs and videos are loaded from the server you enter.";
 "ayu_UnigifCleartextWarning" = "The server URL uses http://, so the API key is sent unencrypted.";
 "ayu_UnigifTestSuccess" = "Connected as {name}.";
 "ayu_UnigifTestMissingScope" = "The key has no {scope} permission.";
@@ -9219,3 +9219,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_UnigifErrorBadResponse" = "The server answered, but not like a UniGIF server";
 "ayu_UnigifErrorOther" = "UniGIF error ({code})";
 "ayu_UnigifDownloadFailed" = "Could not download the GIF from Telegram.";
+"ayu_UnigifVideosTab" = "Videos";
+"ayu_UnigifVideosEmpty" = "No videos in your UniGIF library yet";
+"ayu_UnigifAddVideo" = "Add to UniGIF as video";
+"ayu_UnigifStoredAsGif" = "UniGIF kept it as a GIF without sound (it was already there as a GIF, or the server does not support videos yet)";

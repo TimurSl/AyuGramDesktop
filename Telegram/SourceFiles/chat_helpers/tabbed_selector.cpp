@@ -41,6 +41,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "styles/style_chat_helpers.h"
 
+// AyuGram includes
+#include "ayu/features/unigif/unigif_config.h"
+
 namespace ChatHelpers {
 
 class TabbedSelector::SlideAnimation : public Ui::RoundShadowAnimation {
@@ -391,10 +394,16 @@ TabbedSelector::TabbedSelector(
 , _tabs([&] {
 	std::vector<Tab> tabs;
 	if (full()) {
-		tabs.reserve(3);
+		tabs.reserve(4);
 		tabs.push_back(createTab(SelectorTab::Emoji, 0));
 		tabs.push_back(createTab(SelectorTab::Stickers, 1));
 		tabs.push_back(createTab(SelectorTab::Gifs, 2));
+		// AyuGram: the UniGIF videos (with sound) get a tab of their own.
+		// The set of tabs is fixed for the selector's lifetime, so turning
+		// UniGIF on or off shows or hides it with the next selector.
+		if (Ayu::UniGif::IsActive()) {
+			tabs.push_back(createTab(SelectorTab::Videos, 3));
+		}
 	} else if (mediaEditor()) {
 		tabs.reserve(2);
 		tabs.push_back(createTab(SelectorTab::Stickers, 0));
@@ -416,18 +425,25 @@ TabbedSelector::TabbedSelector(
 	}
 	return tabs;
 }())
-, _currentTabType(full()
-	? session().settings().selectorTab()
-	: (mediaEditor()
-		|| _mode == Mode::StickersOnly
-		|| _mode == Mode::StickersAndGifs
-		|| _mode == Mode::ChatIntro)
-	? SelectorTab::Stickers
-	: SelectorTab::Emoji)
+, _currentTabType([&] {
+	const auto wanted = full()
+		? session().settings().selectorTab()
+		: (mediaEditor()
+			|| _mode == Mode::StickersOnly
+			|| _mode == Mode::StickersAndGifs
+			|| _mode == Mode::ChatIntro)
+		? SelectorTab::Stickers
+		: SelectorTab::Emoji;
+	// The saved tab can be Videos while UniGIF is now off.
+	return ranges::contains(_tabs, wanted, &Tab::type)
+		? wanted
+		: _tabs.front().type();
+}())
 , _hasEmojiTab(ranges::contains(_tabs, SelectorTab::Emoji, &Tab::type))
 , _hasStickersTab(ranges::contains(_tabs, SelectorTab::Stickers, &Tab::type))
 , _hasGifsTab(ranges::contains(_tabs, SelectorTab::Gifs, &Tab::type))
 , _hasMasksTab(ranges::contains(_tabs, SelectorTab::Masks, &Tab::type))
+, _hasVideosTab(ranges::contains(_tabs, SelectorTab::Videos, &Tab::type))
 , _tabbed(_tabs.size() > 1) {
 	resize(st::emojiPanWidth, st::emojiPanMaxHeight);
 
@@ -483,6 +499,7 @@ TabbedSelector::TabbedSelector(
 
 	if (hasStickersTab()
 		|| hasGifsTab()
+		|| hasVideosTab()
 		|| (hasEmojiTab() && _mode == Mode::Full)) {
 		session().changes().peerUpdates(
 			Data::PeerUpdate::Flag::Rights
@@ -698,6 +715,16 @@ TabbedSelector::Tab TabbedSelector::createTab(SelectorTab type, int index) {
 				.features = _features,
 			});
 		}
+		case SelectorTab::Videos: {
+			using Descriptor = GifsListDescriptor;
+			return object_ptr<GifsListWidget>(this, Descriptor{
+				.show = _show,
+				.requireConfirmation = (_mode == Mode::Full),
+				.unigifVideos = true,
+				.paused = paused,
+				.st = &_st,
+			});
+		}
 		}
 		Unexpected("Type in TabbedSelector::createTab.");
 	};
@@ -732,6 +759,10 @@ bool TabbedSelector::hasMasksTab() const {
 	return _hasMasksTab;
 }
 
+bool TabbedSelector::hasVideosTab() const {
+	return _hasVideosTab;
+}
+
 rpl::producer<EmojiChosen> TabbedSelector::emojiChosen() const {
 	return emoji()->chosen();
 }
@@ -746,7 +777,8 @@ rpl::producer<FileChosen> TabbedSelector::fileChosen() const {
 	return rpl::merge(
 		hasStickersTab() ? stickers()->chosen() : never,
 		hasGifsTab() ? gifs()->fileChosen() : never,
-		hasMasksTab() ? masks()->chosen() : never);
+		hasMasksTab() ? masks()->chosen() : never,
+		hasVideosTab() ? videos()->fileChosen() : never);
 }
 
 rpl::producer<PhotoChosen> TabbedSelector::photoChosen() const {
@@ -755,7 +787,14 @@ rpl::producer<PhotoChosen> TabbedSelector::photoChosen() const {
 
 auto TabbedSelector::inlineResultChosen() const
 -> rpl::producer<InlineChosen> {
-	return hasGifsTab() ? gifs()->inlineResultChosen() : nullptr;
+	if (!hasGifsTab()) {
+		return nullptr;
+	} else if (!hasVideosTab()) {
+		return gifs()->inlineResultChosen();
+	}
+	return rpl::merge(
+		gifs()->inlineResultChosen(),
+		videos()->inlineResultChosen());
 }
 
 rpl::producer<> TabbedSelector::photoRequests() const {
@@ -770,7 +809,12 @@ auto TabbedSelector::choosingStickerUpdated() const
 }
 
 rpl::producer<> TabbedSelector::cancelled() const {
-	return hasGifsTab() ? gifs()->cancelRequests() : nullptr;
+	if (!hasGifsTab()) {
+		return nullptr;
+	} else if (!hasVideosTab()) {
+		return gifs()->cancelRequests();
+	}
+	return rpl::merge(gifs()->cancelRequests(), videos()->cancelRequests());
 }
 
 rpl::producer<> TabbedSelector::checkForHide() const {
@@ -1121,6 +1165,9 @@ void TabbedSelector::setCurrentPeer(PeerData *peer) {
 	if (hasGifsTab()) {
 		gifs()->setInlineQueryPeer(peer);
 	}
+	if (hasVideosTab()) {
+		videos()->setInlineQueryPeer(peer);
+	}
 	_currentPeer = peer;
 	checkRestrictedPeer();
 	if (hasEmojiTab()) {
@@ -1163,6 +1210,10 @@ void TabbedSelector::checkRestrictedPeer() {
 			? Data::RestrictionError(
 				_currentPeer,
 				ChatRestriction::SendGifs)
+			: (_currentTabType == SelectorTab::Videos)
+			? Data::RestrictionError(
+				_currentPeer,
+				ChatRestriction::SendVideos)
 			: (_currentTabType == SelectorTab::Emoji && _mode == Mode::Full)
 			? ((true || Data::RestrictionError(
 				_currentPeer, // We don't allow input if texts are forbidden.
@@ -1304,6 +1355,8 @@ void TabbedSelector::fillTabsSliderSections() {
 				return tr::lng_switch_gifs;
 			case SelectorTab::Masks:
 				return tr::lng_switch_masks;
+			case SelectorTab::Videos:
+				return tr::ayu_UnigifVideosTab;
 			}
 			Unexpected("SelectorTab value in fillTabsSliderSections.");
 		}()(tr::now);
@@ -1416,6 +1469,13 @@ not_null<GifsListWidget*> TabbedSelector::gifs() const {
 
 	return static_cast<GifsListWidget*>(
 		getTab(indexByType(SelectorTab::Gifs))->widget());
+}
+
+not_null<GifsListWidget*> TabbedSelector::videos() const {
+	Expects(hasVideosTab());
+
+	return static_cast<GifsListWidget*>(
+		getTab(indexByType(SelectorTab::Videos))->widget());
 }
 
 not_null<StickersListWidget*> TabbedSelector::masks() const {

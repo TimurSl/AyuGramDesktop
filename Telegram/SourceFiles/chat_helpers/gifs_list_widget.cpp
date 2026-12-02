@@ -137,6 +137,7 @@ GifsListWidget::GifsListWidget(
 	descriptor.paused)
 , _show(std::move(descriptor.show))
 , _requireConfirmation(descriptor.requireConfirmation)
+, _unigifVideos(descriptor.unigifVideos)
 , _api(&session().mtp())
 , _section(Section::Gifs)
 , _updateInlineItems([=] { updateInlineItems(); })
@@ -145,7 +146,7 @@ GifsListWidget::GifsListWidget(
 	setMouseTracking(true);
 	setAttribute(Qt::WA_OpaquePaintEvent);
 
-	_unigif = Ayu::UniGif::IsActive();
+	_unigif = unigifWanted();
 	setupSearch();
 
 	_inlineRequestTimer.setSingleShot(true);
@@ -395,7 +396,9 @@ void GifsListWidget::paintInlineItems(Painter &p, QRect clip) {
 			? (!_unigifError.isEmpty()
 				? _unigifError
 				: (_inlineQuery == UnigifLibraryKey())
-				? tr::ayu_UnigifEmpty(tr::now)
+				? (_unigifVideos
+					? tr::ayu_UnigifVideosEmpty(tr::now)
+					: tr::ayu_UnigifEmpty(tr::now))
 				: tr::ayu_UnigifNothingFound(tr::now))
 			: _inlineQuery.isEmpty()
 			? tr::lng_gifs_no_saved(tr::now)
@@ -1054,7 +1057,7 @@ void GifsListWidget::sendInlineRequest() {
 }
 
 void GifsListWidget::checkUnigifMode() {
-	const auto active = Ayu::UniGif::IsActive();
+	const auto active = unigifWanted();
 	if (active != _unigif) {
 		_unigif = active;
 		cancelUnigifRequest();
@@ -1086,6 +1089,12 @@ void GifsListWidget::checkUnigifMode() {
 		_inlineQuery = QString();
 		searchUnigif((key == UnigifLibraryKey()) ? QString() : key);
 	}
+}
+
+bool GifsListWidget::unigifWanted() const {
+	// The Videos tab exists only for UniGIF: if it is turned off while the
+	// tab is open, the tab shows UniGIF's "not set up" error.
+	return _unigifVideos || Ayu::UniGif::IsActive();
 }
 
 void GifsListWidget::searchUnigif(const QString &query) {
@@ -1132,6 +1141,7 @@ void GifsListWidget::sendUnigifRequest() {
 		library ? QString() : key,
 		library ? u"used"_q : QString(),
 		cursor,
+		_unigifVideos ? Ayu::UniGif::Kind::Video : Ayu::UniGif::Kind::Gif,
 		crl::guard(this, [=](
 				Ayu::UniGif::GifPage page,
 				Ayu::UniGif::Error error) {

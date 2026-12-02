@@ -70,6 +70,8 @@ struct GifSection;
 struct GifsListDescriptor {
 	std::shared_ptr<Show> show;
 	bool requireConfirmation = false;
+	// AyuGram: the Videos tab, which lists the UniGIF videos (with sound).
+	bool unigifVideos = false;
 	Fn<bool()> paused;
 	const style::EmojiPan *st = nullptr;
 };
@@ -231,6 +233,9 @@ private:
 	std::map<QString, std::unique_ptr<InlineCacheEntry>> _inlineCache;
 	QTimer _inlineRequestTimer;
 
+	[[nodiscard]] bool unigifWanted() const;
+
+	const bool _unigifVideos = false;
 	bool _unigif = false;
 	bool _unigifBusy = false;
 	QPointer<QNetworkReply> _unigifReply;
