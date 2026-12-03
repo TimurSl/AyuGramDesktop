@@ -198,6 +198,7 @@ private:
 
 	const std::shared_ptr<Show> _show;
 	const bool _requireConfirmation = false;
+	const bool _unigifVideos = false;
 	std::unique_ptr<Ui::TabbedSearch> _search;
 
 	MTP::Sender _api;
@@ -235,7 +236,6 @@ private:
 
 	[[nodiscard]] bool unigifWanted() const;
 
-	const bool _unigifVideos = false;
 	bool _unigif = false;
 	bool _unigifBusy = false;
 	QPointer<QNetworkReply> _unigifReply;

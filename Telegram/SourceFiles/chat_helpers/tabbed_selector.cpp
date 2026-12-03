@@ -43,6 +43,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/features/unigif/unigif_config.h"
+#include "inline_bots/inline_bot_result.h"
+
 
 namespace ChatHelpers {
 
